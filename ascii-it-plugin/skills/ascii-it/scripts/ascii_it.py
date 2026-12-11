@@ -41,6 +41,10 @@ CHARSETS = {
     "stitch": " .:+xX",            # cross-stitch / embroidery feel
     "blocks": " ░▒▓█",
     "binary": " 01",
+    "digits": " 1742356980",       # numbers, roughly light to heavy ink
+    "pixel": " ·▪■",               # dot-matrix squares
+    "bloom": " .:-=+*#%@",
+    "sketch": " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@",
     "stars": " .·+*✦",
     "dense": " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
 }
@@ -81,7 +85,7 @@ STYLES = {
     # itself and patterns (spots, veins) show through as gaps. Made for bright
     # subjects on plain dark backgrounds (the orchid test). Preferred over "ember".
     "petal": dict(
-        mode="fill", focus="all", charset="ghost", color="#fff1ec",
+        mode="fill", focus="auto", charset="ghost", color="#fff1ec",
         bg="photo", bg_blur=1.5, bg_fade=0.10, bg_fade_color="#1d1b19",
         bg_grain=0.05, glow=1.0, bold=1, density=0.9, edges=False,
         offset="0,0", cols=115, min_level=0, black_point=60,
@@ -89,7 +93,7 @@ STYLES = {
     # Glyphs only, in the subject's own colours, on a deep version of the
     # photo's background colour. Moody, wallpaper-like alternative to "petal".
     "ember": dict(
-        mode="fill", focus="all", charset=" .:-=+*#", color="source",
+        mode="fill", focus="auto", charset=" .:-=+*#", color="source",
         bg="dark", glow=0.8, bold=1, density=1.0, edges=False,
         offset="0,0", cols=115, min_level=0, black_point=60,
         saturation=1.4, brighten=1.5,
@@ -116,6 +120,30 @@ STYLES = {
         mode="fill", focus="all", charset="classic", color="#e8e8e8",
         bg="#0b0b0b", glow=0.0, density=1.0, edges=False, cols=100,
     ),
+    # Coral glyphs on deep wine, outlines and stems traced heavier (red lily reference).
+    "bloom": dict(
+        mode="fill", focus="auto", charset="bloom", color="#ef6b60",
+        bg="#2a0407", glow=0.25, bold=0, density=1.0, edges=False,
+        cols=110, line_height=1.1, edge=0.55, min_level=1,
+    ),
+    # A pencil-like drawing in a long punctuation ramp, grey on white (rose sketch reference).
+    "sketch": dict(
+        mode="fill", focus="auto", charset="sketch", color="#3d3d3d",
+        bg="#ffffff", glow=0.0, density=1.0, edges=False,
+        cols=130, line_height=1.0, edge=0.45, min_level=1,
+    ),
+    # The subject made of numbers, black on white (number-flower reference).
+    "digits": dict(
+        mode="fill", focus="auto", charset="digits", color="#1a1a1a",
+        bg="#ffffff", glow=0.0, density=1.0, edges=False,
+        cols=80, line_height=1.0, edge=0.4, min_level=1,
+    ),
+    # Dot-matrix print: square cells of dots and squares (dot-flower reference).
+    "pixel": dict(
+        mode="fill", focus="auto", charset="pixel", color="#111111",
+        bg="#ffffff", glow=0.0, density=1.0, edges=False,
+        cols=90, line_height=0.62, edge=0.3, min_level=1,
+    ),
     # Cross-stitch x's in the photo's colours, over a faded photo.
     "stitch": dict(
         mode="fill", focus="auto", charset="stitch", color="source",
@@ -132,7 +160,7 @@ DEFAULTS = dict(
     saturation=1.0, brighten=1.0, bg_fade_color="#ffffff", bold=0,
     edge_threshold=0.35, pre_blur=0.0, line_height=1.15, trace_subject=False,
     grow_dark=0.0, black_point=0.0, contrast=1.0,
-    scale=1.0, bands=0, contour_gain=1.5, coverage=0.5,
+    scale=1.0, bands=0, contour_gain=1.5, coverage=0.5, edge=0.0,
 )
 
 FONT_CANDIDATES = [
@@ -311,7 +339,9 @@ def subject_mask(rgb, alpha, focus, mask_path, size, ignore_edges=(), key_color=
             return np.asarray(cut.split()[-1], np.float32) / 255.0
         except Exception as e:
             print("rembg unavailable (%s); falling back to auto focus" % e, file=sys.stderr)
-    # --- auto: how unlike the border (background) each pixel is, plus edges ---
+    if not ignore_edges and key_color is None:
+        return _smart_mask(rgb, 0.5)
+    # --- legacy auto (with --ignore-edges / --key-color): border difference plus edges ---
     small_w = 192
     small_h = max(16, int(round(small_w * h / w)))
     sm = np.asarray(Image.fromarray((rgb * 255).astype(np.uint8)).resize(
@@ -351,6 +381,80 @@ def subject_mask(rgb, alpha, focus, mask_path, size, ignore_edges=(), key_color=
     m = _clean_mask(m)
     mi = Image.fromarray(m.astype(np.uint8) * 255).filter(ImageFilter.GaussianBlur(1.5))
     mi = mi.resize((w, h), Image.BILINEAR)
+    return np.asarray(mi, np.float32) / 255.0
+
+
+def _smart_mask(rgb, sensitivity=0.5):
+    """Find the subject the way a person would on a product-style photo: the background is
+    whatever joins the frame edge and looks like the edge colour. The subject's outline acts as
+    a wall (so a white petal on a white background isn't swallowed), except on busy backgrounds
+    like foliage, where walls would stop the fill everywhere. Runs on a fixed 160-wide grid, so
+    the result doesn't depend on --cols."""
+    h, w = rgb.shape[:2]
+    dw = 160
+    dh = max(24, int(round(dw * h / w)))
+    sm = np.asarray(Image.fromarray((rgb * 255).astype(np.uint8)).resize((dw, dh), Image.BOX),
+                    np.float32)
+    R, G, B = sm[..., 0], sm[..., 1], sm[..., 2]
+    ring = np.zeros((dh, dw), bool)
+    ring[0, :] = ring[-1, :] = ring[:, 0] = ring[:, -1] = True
+    # backgrounds are rarely one colour (green on one side, teal on the other), so compare each
+    # pixel with its nearest few frame-edge colours rather than a single median
+    border = sm[ring]
+    rng = np.random.default_rng(0)
+    samples = border[rng.choice(len(border), size=min(64, len(border)), replace=False)]
+    flat = sm.reshape(-1, 1, 3) - samples[None, :, :]
+    dr, dg, db = flat[..., 0], flat[..., 1], flat[..., 2]
+    d = np.sqrt(0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db + 0.25 * ((dr - dg) ** 2 + (dg - db) ** 2))
+    dist = np.sort(d, axis=1)[:, :4].mean(1).reshape(dh, dw)
+    dist = dist / max(float(dist.max()), 1e-3)
+    t = float(np.clip(otsu(dist) * (1.15 - 0.6 * sensitivity), 0.04, 0.6))
+    lr = (0.299 * R + 0.587 * G + 0.114 * B) / 255.0
+    gx, gy = sobel(lr)
+    ed = np.hypot(gx, gy)
+    ed[ring] = 0
+    e95 = max(float(np.percentile(ed[1:-1, 1:-1], 95)), 1e-3)
+    ed = ed / e95
+    wall = max(0.05, 0.22 * (1.2 - sensitivity))
+    inner = np.zeros((dh, dw), bool)
+    inner[1, 1:-1] = inner[-2, 1:-1] = inner[1:-1, 1] = inner[1:-1, -2] = True
+    if (ed[inner] >= wall).mean() > 0.12:
+        wall = np.inf  # busy background
+    passable = (dist <= t) & (ed < wall)
+    # flood fill the background in from the frame edge
+    bg = np.zeros((dh, dw), bool)
+    stack = [(y, x) for y, x in zip(*np.nonzero(ring & passable))]
+    for y, x in stack:
+        bg[y, x] = True
+    while stack:
+        y, x = stack.pop()
+        for yy, xx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+            if 0 <= yy < dh and 0 <= xx < dw and not bg[yy, xx] and passable[yy, xx]:
+                bg[yy, xx] = True
+                stack.append((yy, xx))
+    m = ~bg
+    # keep the main subject plus sizeable pieces that aren't edge clutter
+    labels, sizes = _components(m)
+    if len(sizes) > 1:
+        ys, xs = np.mgrid[0:dh, 0:dw]
+        best, best_score, info = 0, -1.0, {}
+        for lab in range(1, len(sizes)):
+            sel = labels == lab
+            cy, cx = ys[sel].mean() / dh - 0.5, xs[sel].mean() / dw - 0.5
+            edge_n = int((sel & ring).sum())
+            score = sizes[lab] * (1.2 - np.hypot(cx, cy))
+            info[lab] = edge_n
+            if score > best_score:
+                best, best_score = lab, score
+        keep = np.zeros(len(sizes), bool)
+        for lab in range(1, len(sizes)):
+            keep[lab] = lab == best or (sizes[lab] >= max(6, 0.04 * sizes[best]) and info[lab] < 0.25 * sizes[lab])
+        m = keep[labels]
+    # grow one cell so soft edges aren't clipped
+    pad = np.pad(m, 1)
+    near = pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:]
+    m = m | (near & (dist > t * 0.6))
+    mi = Image.fromarray(m.astype(np.uint8) * 255).resize((w, h), Image.BILINEAR)
     return np.asarray(mi, np.float32) / 255.0
 
 
@@ -478,23 +582,39 @@ def build_grid(img, alpha, args):
     if args.invert_focus:
         mask = 1 - mask
 
-    # density: dark-on-light backgrounds want dark pixels dense, and vice versa
-    bg_rgb = None if args.bg in ("photo", "none") else parse_color(args.bg)
-    if args.invert is None:
-        if bg_rgb is not None:
-            dense_dark = sum(bg_rgb) / 3 > 127          # light paper -> dark pixels get ink
-        elif args.bg == "none":
-            # transparent: keep the same glyph pattern the style makes on its own background,
-            # so a transparent export is the normal render minus the background
-            ref = args.style_bg
-            if ref in ("photo", "dark", "none"):
-                dense_dark = False
-            else:
-                dense_dark = sum(parse_color(ref)) / 3 > 127
-        else:
-            dense_dark = False  # photo background: glyphs are light marks on the subject
-    else:
+    # density: ink darker than what's behind it draws the dark parts, lighter ink the bright parts
+    inside0 = mask >= 0.5
+    edge_cells = np.concatenate([colr[0], colr[-1], colr[:, 0], colr[:, -1]])
+    photo_bg_lum = float(np.median(edge_cells @ np.array([0.299, 0.587, 0.114], np.float32)))
+    if args.invert is not None:
         dense_dark = args.invert
+    else:
+        if args.bg == "dark":
+            ref = photo_bg_lum * 0.3
+        elif args.bg in ("photo", "none"):
+            ref = photo_bg_lum
+            if args.bg == "photo" and args.bg_image:
+                bgi = Image.open(args.bg_image).convert("L").resize((16, 16))
+                ref = float(np.asarray(bgi, np.float32).mean() / 255.0)
+            if args.bg == "photo" and args.bg_fade > 0:
+                f = parse_color(args.bg_fade_color)
+                ref = ref * (1 - args.bg_fade) + (sum(f) / 765.0) * args.bg_fade
+        else:
+            ref = sum(parse_color(args.bg)) / 765.0
+        if args.color == "source":
+            # photo colours: the old rule (light marks on photos and dark grounds)
+            bg_rgb = None if args.bg in ("photo", "none", "dark") else parse_color(args.bg)
+            dense_dark = bg_rgb is not None and sum(bg_rgb) / 3 > 127
+        else:
+            c = parse_color(args.color)
+            ink = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255.0
+            dense_dark = ref >= 0.5 if abs(ink - ref) < 0.04 else ink < ref
+    subject_found = bool(inside0.any() and not inside0.all())
+    if dense_dark and subject_found and inside0.sum() > 20:
+        # a light subject under dark ink: spread its tones across the subject itself
+        lo, hi = np.percentile(lum[inside0], 2), np.percentile(lum[inside0], 98)
+        if hi - lo > 1e-3:
+            lum = np.clip((lum - lo) / (hi - lo), 0, 1)
     level = (1 - lum) if dense_dark else lum
 
     # local detail (high-pass) for contour mode: muscle lines, sheen, folds
@@ -520,6 +640,10 @@ def build_grid(img, alpha, args):
     inside = mask >= 0.5
     pad = np.pad(inside, 1, constant_values=False)
     border_cells = inside & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+    # edge weight (--edge): strong inner lines, plus the rim of a found subject
+    edge_w = np.clip(magn * 1.6, 0, 1)
+    if subject_found:
+        edge_w = np.where(border_cells, 1.0, edge_w)
     trace_ch = charset[max(1, (n * 2) // 3)]
 
     # contour strength, adaptive: keep the strongest `coverage` share of subject cells
@@ -551,11 +675,14 @@ def build_grid(img, alpha, args):
                         ch = edge_char(edge_angle[r, c]) if coherence[r, c] > 0.35 else charset[-1 if n < 3 else n // 2]
                 else:
                     idx = int(round(level[r, c] * (n - 1)))
-                    idx = max(idx, args.min_level)
+                    if args.edge > 0:
+                        idx = max(idx, int(round(edge_w[r, c] * args.edge * (n - 1))))
+                    # light parts of the subject under dark ink still get the lightest glyph
+                    idx = max(idx, args.min_level, 1 if (dense_dark and subject_found) else 0)
                     ch = charset[min(idx, n - 1)]
                     if args.edges and magn[r, c] > args.edge_threshold and coherence[r, c] > 0.5:
                         ch = edge_char(edge_angle[r, c])
-                if ch != " " and args.density < 1.0:
+                if ch != " " and args.density < 1.0 and edge_w[r, c] * args.edge < 0.5:
                     # keep strong-detail cells preferentially
                     keep_p = args.density + (1 - args.density) * magn[r, c] * 0.6
                     if rng.random() > keep_p:
@@ -769,6 +896,8 @@ def main(argv=None):
     p.add_argument("--trace-subject", type=lambda s: s.lower() in ("1", "true", "yes", "on"), default=S,
                    help="true/false: crisp glyph outline around the detected subject (with focus auto/fine/mask/rembg)")
     p.add_argument("--invert-focus", action="store_true", help="put glyphs on the background instead")
+    p.add_argument("--edge", type=float, default=S,
+                   help="0..1: trace the subject's outline and strong inner lines with heavier glyphs")
     p.add_argument("--charset", default=S, help="preset name (%s) or your own string, light->dense"
                    % ", ".join(CHARSETS))
     p.add_argument("--color", default=S,

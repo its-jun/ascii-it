@@ -30,7 +30,7 @@ Look at the image yourself first. A style or focus that doesn't fit is the most 
 | Style | Looks like | Use for |
 |---|---|---|
 | `ghost` (default) | cream glowing glyphs over a soft, grainy photo, shifted slightly like an echo | photos with a clear subject; the signature dreamy look |
-| `petal` | soft cream glyphs over the whole photo; patterns show through as gaps | a **bright subject on a plain dark background** (flowers on black or deep red, studio shots); preferred for these |
+| `petal` | soft cream glyphs over the photo; patterns show through as gaps | a **bright subject on a plain dark background** (flowers on black or deep red, studio shots); preferred for these |
 | `ember` | glyphs only, in the subject's own colours, on a deep shade of its background | the moodier alternative to `petal`; offer it after `petal` |
 | `refined` | small, bold, tightly packed glyphs in crisp rows with a traced outline | clean, structured subjects (illustrations, insects, botanicals), often over a different photo |
 | `echo` | chunky `#` contour drawing (outline plus muscle or fold lines), glowing, enlarged and offset | dramatic shapes and dark subjects (animals in motion, figures) |
@@ -38,11 +38,16 @@ Look at the image yourself first. A style or focus that doesn't fit is the most 
 | `outline` | delicate line drawing in `- \| / \` | line art, stickers, overlays |
 | `neon` | photo-coloured glyphs on black | moody wallpapers, nightlife |
 | `stitch` | coloured x's over a faded photo | cute, crafty, embroidery |
+| `bloom` | coral glyphs on deep wine, outline and stem traced heavier | flowers and botanicals; a romantic, poster look |
+| `sketch` | a pencil-like drawing in a long punctuation ramp, grey on white | flowers, portraits, anything that should feel hand-drawn |
+| `digits` | the subject made of numbers, black on white | graphic, editorial, "data" vibe |
+| `pixel` | dot-matrix squares, black on white | retro print, receipts, flowers with clear shapes |
 | `classic` | the whole image as white terminal text on black | retro and hacker vibe |
 
 **Matching the image to a style:**
 - **Dark subject on a photo** (a black horse or cat): `ghost` marks the bright parts, so the subject comes out sparse. Use `echo`, or add `--invert true`.
-- **Busy or light background:** `petal` floods the frame; use `ghost`.
+- **Flower or object on a plain light background** (product-style shot): `bloom`, `sketch`, `digits` or `pixel`. The subject is cut out cleanly even when it's white on white.
+- **Busy background** (foliage, a crowd): `ghost` or `bloom`. The background is dropped, but check that nothing of the subject went with it.
 - **Logo or brand graphic:** use `ink --bg none --color source`. The glyphs keep the exact brand colours.
 
 **The user's own words win:**
@@ -55,11 +60,11 @@ Look at the image yourself first. A style or focus that doesn't fit is the most 
 
 Each style has a sensible default. Change it when the subject is cut off or the background fills with glyphs:
 
-- `--focus auto`: finds the subject by how it differs from the frame's edges. Good for a subject on a distinct background.
+- `--focus auto`: traces the background in from the frame's edges and stops at the subject's outline, so a white flower on a white background is still found. Detection doesn't depend on `--cols`. The default for most styles.
   - If the subject runs off an edge: `--ignore-edges left,bottom`.
   - If the background is one colour: `--key-color green`.
 - `--focus fine`: the same idea at full detail, so thin parts like antennae and stems survive. Used by `refined` and `echo`.
-- `--focus all`: the whole frame. Use it for frame-filling close-ups, landscapes, and bright subjects on plain dark backgrounds (with `--min-level 0`).
+- `--focus all`: the whole frame. Use it for frame-filling close-ups and landscapes, or when `auto` cuts away part of the subject.
 - **Transparent PNG input:** its alpha channel is used automatically, which gives the best result.
 - `--focus mask --mask m.png`: your own mask, white = subject. You can draw a quick one with PIL.
 - `--focus rembg`: the cleanest cut-out, but it needs a download of about 170 MB the first time, so ask before installing it.

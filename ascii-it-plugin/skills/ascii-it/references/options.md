@@ -36,6 +36,10 @@ A style sets defaults, and any flag overrides it. Precedence: built-in defaults 
   - `stitch`: ` .:+xX`
   - `blocks`: ` ░▒▓█`
   - `binary`: ` 01`
+  - `digits`: ` 1742356980`
+  - `pixel`: ` ·▪■`
+  - `bloom`: ` .:-=+*#%@`
+  - `sketch`: a long punctuation ramp
   - `stars`: ` .·+*✦`
   - `dense`: a long 70-character ramp
 - `--mode fill`: density follows brightness. This is the default.
@@ -47,7 +51,8 @@ A style sets defaults, and any flag overrides it. Precedence: built-in defaults 
 - `--edges true`: in fill mode, replaces strong edges with `- | / \`.
 - `--density 0..1`: the share of glyph cells kept; the dropout is random. Use 1 when the structure must stay crisp.
 - `--min-level N`: the lowest charset index allowed inside the subject. 0 lets dark areas go empty.
-- `--invert true/false`: forces dense glyphs onto dark pixels (true) or bright ones (false). It's automatic by default, from the style's background.
+- `--invert true/false`: forces dense glyphs onto dark pixels (true) or bright ones (false). Automatic by default: ink darker than what's behind it draws the dark parts, lighter ink the bright parts. With `--color source` the style's background decides.
+- `--edge 0..1`: in fill mode, traces the subject's outline and strong inner lines (stems, veins) with heavier glyphs. `bloom` uses 0.55.
 - `--trace-subject true`: a crisp glyph outline around the detected subject. Doesn't work with `--focus all`.
 - `--seed N`: a different random dropout pattern.
 
@@ -75,7 +80,8 @@ A style sets defaults, and any flag overrides it. Precedence: built-in defaults 
 
 ## Focus (where glyphs go)
 - `--focus all | auto | fine | mask | rembg`. See the main SKILL.md for when to use each.
-- `--ignore-edges left,bottom`: frame edges that `auto` and `fine` shouldn't treat as background.
+- With `--focus auto` and dark ink, every cell inside the subject gets at least the lightest glyph, so pale petals keep their shape.
+- `--ignore-edges left,bottom`: frame edges that `auto` and `fine` shouldn't treat as background. With `auto` this switches to the older colour-difference detection.
 - `--key-color C` with `--key-tolerance 0..1`: removes one background colour.
 - `--mask PATH`: white = subject (with `--focus mask`).
 - `--invert-focus`: puts glyphs on the background instead of the subject.

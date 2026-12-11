@@ -51,10 +51,10 @@ Try saying:
 
 ## Website
 
-A browser version lives in [`web/`](web/): upload a photo, ascii it, edit it, then copy it or save it as PNG, JPG, SVG or text. It runs entirely in the browser, so photos never leave your device. To try it locally:
+**Live at https://its-jun.github.io/ascii-it/** · the source is in [`docs/`](docs/): upload a photo, ascii it, edit it, then copy it or save it as PNG, JPG, SVG or text. It runs entirely in the browser, so photos never leave your device. To try it locally:
 
 ```bash
-python3 -m http.server 5173 --directory web
+python3 -m http.server 5173 --directory docs
 ```
 
 Then open http://localhost:5173.
@@ -91,7 +91,6 @@ python3 ascii-it/scripts/ascii_it.py photo.jpg --picker picker.html
 | `ascii-it-plugin/` | the same skill wrapped as a Claude plugin |
 | `ascii-it.skill` | the packaged skill, ready to upload |
 | `ascii-it-workspace/examples/` | full-size sample renders and source images |
-| `web/` | the website: a browser version of the converter |
-| `docs/images/` | images used in this README |
+| `docs/` | the website (served by GitHub Pages); `docs/images/` holds the README images |
 
 Preprocessing controls are inspired by the ASCII tool on [tooooools.app](https://www.tooooools.app/).

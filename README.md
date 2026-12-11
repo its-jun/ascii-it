@@ -49,6 +49,16 @@ Try saying:
 - "show me it in black, cream and sage"
 - "let me pick the colour": Claude makes a page with a colour wheel that recolours the art live and downloads it
 
+## Website
+
+A browser version lives in [`web/`](web/): upload a photo, ascii it, edit it, then copy it or save it as PNG, JPG, SVG or text. It runs entirely in the browser, so photos never leave your device. To try it locally:
+
+```bash
+python3 -m http.server 5173 --directory web
+```
+
+Then open http://localhost:5173.
+
 ## Install
 
 **Claude (organization library):** add **ascii-it** from your organization's plugin library.
@@ -81,6 +91,7 @@ python3 ascii-it/scripts/ascii_it.py photo.jpg --picker picker.html
 | `ascii-it-plugin/` | the same skill wrapped as a Claude plugin |
 | `ascii-it.skill` | the packaged skill, ready to upload |
 | `ascii-it-workspace/examples/` | full-size sample renders and source images |
+| `web/` | the website: a browser version of the converter |
 | `docs/images/` | images used in this README |
 
 Preprocessing controls are inspired by the ASCII tool on [tooooools.app](https://www.tooooools.app/).

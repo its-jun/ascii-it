@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ascii-it · turn any photo into tiny-character art</title>
+<meta name="description" content="Upload a photo, ascii it, edit it to your liking, and save it as PNG, JPG, SVG or text. Whimsical ASCII art, made in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23fbf8ec'/><text x='50' y='70' font-family='monospace' font-size='62' font-weight='700' text-anchor='middle' fill='%233b3a2e'>A</text><text x='80' y='30' font-size='26' text-anchor='middle' fill='%23d6453a'>✦</text></svg>">
+<link rel="stylesheet" href="css/style.css?v=4">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#top" aria-label="ascii-it home"><span class="spark" aria-hidden="true">✦</span> ascii-it</a>
+  <nav>
+    <a href="#how">how</a>
+    <a href="#studio">studio</a>
+    <a href="#gallery">gallery</a>
+    <a href="#skill">skill</a>
+    <a href="https://github.com/its-jun/ascii-it" target="_blank" rel="noopener">github ↗</a>
+  </nav>
+</header>
+
+<main id="top">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-copy">
+      <pre class="wordmark" id="wordmark" aria-label="ascii-it">ascii-it</pre>
+      <p class="tagline">turn any photo into tiny-character art<span class="blink">_</span></p>
+      <p class="flowline" aria-label="upload, ascii it, edit, copy">
+        <span>upload</span><i>→</i><span>ascii it</span><i>→</i><span>edit</span><i>→</i><span>copy</span>
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="#studio">start ascii-ing ✦</a>
+        <button class="btn ghost" type="button" data-sample="gallop">try a sample</button>
+      </div>
+      <p class="fine">free · runs in your browser · your photos never leave your device</p>
+    </div>
+
+    <figure class="hero-art" id="heroArt">
+      <div class="hero-frame">
+        <canvas id="heroPaper" aria-label="A galloping horse drawn in little A characters on cream paper, with stars"></canvas>
+        <canvas id="heroField" class="hidden-layer" aria-label="The same horse drawn in white characters over a green field"></canvas>
+        <div class="stars" id="heroStars" aria-hidden="true"></div>
+      </div>
+      <figcaption>
+        <button type="button" class="pill active" data-hero="paper">on paper</button>
+        <button type="button" class="pill" data-hero="field">on a photo</button>
+        <span class="muted">· made with the <b>pony</b> style</span>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- HOW -->
+  <section class="how" id="how">
+    <h2 class="section-title"><span class="muted">~</span> four tiny steps <span class="muted">~</span></h2>
+    <ol class="steps">
+      <li>
+        <div class="tag"><b>01</b> | upload</div>
+        <pre class="doodle" aria-hidden="true">+-----------+
+|  .   ✦    |
+|   /\  /\  |
+|  /  \/  \ |
++-----------+</pre>
+        <p>Drop in a photo, a drawing, a logo, anything. Paste works too.</p>
+      </li>
+      <li>
+        <div class="tag"><b>02</b> | ascii it</div>
+        <pre class="doodle" aria-hidden="true">   :::+=*
+ .:=+**##  ✦
+   ::=+*
+ .  .:-=</pre>
+        <p>Pick a style. Your image is redrawn in little characters, instantly.</p>
+      </li>
+      <li>
+        <div class="tag"><b>03</b> | edit</div>
+        <pre class="doodle" aria-hidden="true">colour  ●○○○○
+detail  ───●──
+glyphs  ^ A ✦
+stars   ★★☆☆☆</pre>
+        <p>Change the colour, the detail, the characters, the background. Sprinkle stars.</p>
+      </li>
+      <li>
+        <div class="tag"><b>04</b> | copy</div>
+        <pre class="doodle" aria-hidden="true">[ png ] [ jpg ]
+[ svg ] [ txt ]
+   ✦ copied!</pre>
+        <p>Save it in the format you like, or copy it straight into your post.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- STUDIO -->
+  <section class="studio" id="studio">
+    <div class="studio-head">
+      <h2 class="section-title">the studio</h2>
+      <ol class="progress" id="progress" aria-label="progress">
+        <li data-step="1" class="on">01 upload</li>
+        <li data-step="2">02 ascii it</li>
+        <li data-step="3">03 edit</li>
+        <li data-step="4">04 copy</li>
+      </ol>
+    </div>
+
+    <div class="studio-grid">
+      <div class="stage" id="stage">
+        <label class="drop" id="drop" for="file">
+          <pre class="drop-art" aria-hidden="true">
+ .  ✦        .         *
+     +-------------------+
+  *  |                   |   .
+     |   drop a photo    |
+     |       here        |
+ .   |                   |  ✦
+     +-------------------+
+        .        *         .</pre>
+          <span class="drop-text">or <u>click to choose</u> · paste works too</span>
+          <input type="file" id="file" accept="image/*" hidden>
+        </label>
+        <div class="samples" id="samples">
+          <span class="muted">no photo handy? try</span>
+          <button type="button" class="pill" data-sample="gallop">galloping horse</button>
+          <button type="button" class="pill" data-sample="rearing">rearing horse</button>
+          <button type="button" class="pill" data-sample="butterfly">butterfly</button>
+        </div>
+        <div class="canvas-wrap" id="canvasWrap" hidden>
+          <canvas id="out" aria-label="Your ASCII art"></canvas>
+        </div>
+        <div class="stage-bar" id="stageBar" hidden>
+          <span id="stats" class="muted"></span>
+          <button type="button" class="link" id="newPhoto">↺ new photo</button>
+        </div>
+      </div>
+
+      <aside class="panel" id="panel" aria-label="controls">
+        <fieldset class="group" id="g2" disabled>
+          <legend><b>02</b> ascii it · pick a style</legend>
+          <div class="chips" id="styles"></div>
+          <p class="note" id="styleNote"></p>
+        </fieldset>
+
+        <fieldset class="group" id="g3" disabled>
+          <legend><b>03</b> edit</legend>
+
+          <div class="ctl">
+            <span class="lbl">glyph colour</span>
+            <div class="swatches" id="swatches"></div>
+            <div class="row">
+              <input type="color" id="colorWheel" value="#fff1ec" aria-label="Pick any glyph colour">
+              <input type="text" id="colorText" placeholder="crimson, #c41e3a, hsl(…)" aria-label="Glyph colour by name or code" spellcheck="false">
+              <button type="button" class="pill" id="colorSource" title="use the photo's own colours">photo colours</button>
+            </div>
+          </div>
+
+          <div class="ctl">
+            <span class="lbl">background</span>
+            <div class="chips small" id="bgChips">
+              <button type="button" class="pill" data-bg="photo">photo</button>
+              <button type="button" class="pill" data-bg="#fbf8ec">paper</button>
+              <button type="button" class="pill" data-bg="dark">dark</button>
+              <button type="button" class="pill" data-bg="none">transparent</button>
+              <label class="pill colorpill">colour <input type="color" id="bgColor" value="#1d1b19" aria-label="Background colour"></label>
+            </div>
+            <div class="row behind">
+              <span class="muted">behind it:</span>
+              <button type="button" class="pill" data-behind="">its own photo</button>
+              <button type="button" class="pill" data-behind="hills">field</button>
+              <button type="button" class="pill" data-behind="forest">forest</button>
+              <button type="button" class="pill" data-behind="western">dusk</button>
+              <label class="pill">your photo… <input type="file" id="behindFile" accept="image/*" hidden></label>
+            </div>
+          </div>
+
+          <div class="ctl two">
+            <label><span class="lbl">detail <output id="colsOut"></output></span><input type="range" id="cols" min="24" max="200" step="1"></label>
+            <label><span class="lbl">density <output id="densityOut"></output></span><input type="range" id="density" min="0.3" max="1" step="0.01"></label>
+          </div>
+
+          <div class="ctl">
+            <span class="lbl">characters</span>
+            <div class="row">
+              <select id="charset" aria-label="Character set"></select>
+              <input type="text" id="charsetText" placeholder="type your own, light → dense" aria-label="Custom characters" spellcheck="false">
+            </div>
+          </div>
+
+          <div class="ctl two">
+            <label><span class="lbl">contrast <output id="contrastOut"></output></span><input type="range" id="contrast" min="0.5" max="2.2" step="0.05"></label>
+            <label><span class="lbl">drop darks <output id="blackPointOut"></output></span><input type="range" id="blackPoint" min="0" max="200" step="1"></label>
+          </div>
+
+          <div class="ctl two">
+            <label><span class="lbl">glow <output id="glowOut"></output></span><input type="range" id="glow" min="0" max="1.5" step="0.05"></label>
+            <label><span class="lbl">weight <output id="boldOut"></output></span><input type="range" id="bold" min="0" max="3" step="1"></label>
+          </div>
+
+          <div class="ctl two">
+            <label><span class="lbl">stars ★ <output id="starsOut"></output></span><input type="range" id="stars" min="0" max="24" step="1"></label>
+            <div class="row end">
+              <label class="check"><input type="checkbox" id="invert"> flip tones</label>
+              <button type="button" class="pill" id="reshuffle" title="new random sparkle">⟳ reshuffle</button>
+            </div>
+          </div>
+          <button type="button" class="link reset" id="reset">reset edits to the style</button>
+        </fieldset>
+
+        <fieldset class="group" id="g4" disabled>
+          <legend><b>04</b> copy &amp; save</legend>
+          <div class="row">
+            <label class="muted" for="size">size</label>
+            <select id="size">
+              <option value="1600">1600 px</option>
+              <option value="2400" selected>2400 px</option>
+              <option value="3200">3200 px · print</option>
+            </select>
+          </div>
+          <div class="exports">
+            <button type="button" class="btn" data-export="png">PNG</button>
+            <button type="button" class="btn" data-export="jpg">JPG</button>
+            <button type="button" class="btn" data-export="svg">SVG</button>
+            <button type="button" class="btn" data-export="txt">TXT</button>
+            <button type="button" class="btn primary" data-export="copy-image">copy image</button>
+            <button type="button" class="btn primary" data-export="copy-text">copy text</button>
+          </div>
+          <p class="note" id="exportNote">PNG keeps transparency · SVG is real, editable text · TXT for captions and bios</p>
+        </fieldset>
+      </aside>
+    </div>
+  </section>
+
+  <!-- GALLERY -->
+  <section class="gallery" id="gallery">
+    <h2 class="section-title"><span class="muted">✦</span> made with ascii-it <span class="muted">✦</span></h2>
+    <div class="cards">
+      <figure class="card wide"><img src="assets/g_orchid.jpg" alt="An orchid photo next to its petal and ember ASCII versions" loading="lazy"><figcaption><b>petal</b> &amp; <b>ember</b> · an orchid, two moods</figcaption></figure>
+      <figure class="card"><img src="assets/g_butterfly.jpg" alt="A butterfly made of glyphs floating over a soft forest" loading="lazy"><figcaption><b>refined</b> · butterfly over a forest</figcaption></figure>
+      <figure class="card"><img src="assets/g_horse.jpg" alt="A rearing horse traced in glowing hash marks" loading="lazy"><figcaption><b>echo</b> · a rearing horse in #</figcaption></figure>
+      <figure class="card wide"><img src="assets/g_colors.jpg" alt="The orchid in crimson, black, cream, sage and violet" loading="lazy"><figcaption>any colour you like · crimson, black, cream, sage, #7b5cff</figcaption></figure>
+      <figure class="card wide"><img src="assets/g_transparent.jpg" alt="One transparent render pasted onto four different backgrounds" loading="lazy"><figcaption>transparent · paste it onto anything</figcaption></figure>
+    </div>
+  </section>
+
+  <!-- SKILL -->
+  <section class="skill" id="skill">
+    <div class="skill-copy">
+      <h2 class="section-title left">prefer to just ask?</h2>
+      <p>ascii-it is also a <b>Claude skill</b>. Share a photo with Claude, say <b>"ascii it"</b>, and it picks a style, checks the result and hands you the files. It has a few extra styles too: <b>refined</b> and <b>echo</b> (the butterfly and the horse above).</p>
+      <a class="btn" href="https://github.com/its-jun/ascii-it" target="_blank" rel="noopener">get the skill on GitHub ↗</a>
+    </div>
+    <pre class="chat" aria-label="Example conversation"><span class="muted">you  ›</span> [orchid.jpg] ascii it 🌸
+<span class="muted">you  ›</span> also a transparent one in crimson
+<span class="muted">claude›</span> done ✦ petal style, 115 columns
+       · orchid_ascii_petal.png / .svg / .jpg
+       · orchid_ascii_petal_crimson.png
+       want the moodier <b>ember</b> version too?</pre>
+  </section>
+</main>
+
+<footer>
+  <pre class="footer-wave" aria-hidden="true">.·:·.✦.·:·.·:·.✦.·:·.·:·.✦.·:·.·:·.✦.·:·.·:·.✦.·:·.·:·.✦.·:·.</pre>
+  <p>ascii-it · made of tiny characters · <a href="https://github.com/its-jun/ascii-it" target="_blank" rel="noopener">github</a></p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/engine.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+</body>
+</html>

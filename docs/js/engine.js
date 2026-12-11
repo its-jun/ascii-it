@@ -15,6 +15,10 @@
     blocks: " ░▒▓█",
     binary: " 01",
     stars: " .·+*✦",
+    digits: " 1742356980",
+    pixel: " ·▪■",
+    sketch: " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@",
+    bloom: " .:-=+*#%@",
   };
 
   const PALETTE = {
@@ -30,18 +34,22 @@
     bgBlur: 1.5, bgFade: 0.18, fadeColor: "#1d1b19", grain: 0.05, glow: 0, bold: 0,
     density: 1, cols: 100, lineHeight: 1.15, minLevel: 0, invert: "auto",
     blackPoint: 0, whitePoint: 255, contrast: 1, gamma: 1, saturation: 1, brighten: 1,
-    edgeThreshold: 0.35, stars: 0, starColor: "", seed: 7, opacity: 1,
+    edgeThreshold: 0.35, edge: 0.25, sensitivity: 0.5, stars: 0, starColor: "", seed: 7, opacity: 1,
   };
 
   // the same presets as the skill (the contour styles stay in the skill)
   const STYLES = {
-    petal: { label: "petal", note: "soft glyphs over the photo", focus: "all", charset: "ghost", color: "#fff1ec", bg: "photo", bgBlur: 1.5, bgFade: 0.10, fadeColor: "#1d1b19", grain: 0.05, glow: 1, bold: 1, density: 0.9, cols: 115, minLevel: 0, blackPoint: 60 },
+    petal: { label: "petal", note: "soft glyphs over the photo", focus: "auto", charset: "ghost", color: "#fff1ec", bg: "photo", bgBlur: 1.5, bgFade: 0.10, fadeColor: "#1d1b19", grain: 0.05, glow: 1, bold: 1, density: 0.9, cols: 115, minLevel: 0, blackPoint: 60 },
     ghost: { label: "ghost", note: "dreamy, glowing, sparse", focus: "auto", charset: "ghost", color: "#fff2d6", bg: "photo", bgBlur: 1.5, bgFade: 0.18, fadeColor: "#1d1b19", grain: 0.05, glow: 1, bold: 1, density: 0.72, cols: 80, minLevel: 1 },
     pony: { label: "pony", note: "little ^A marks on paper, with stars", focus: "auto", charset: "pony", color: "#3b3a2e", bg: "#fbf8ec", grain: 0, glow: 0, bold: 0, density: 1, cols: 72, minLevel: 1, stars: 6, lineHeight: 1.05 },
-    ember: { label: "ember", note: "the photo's own colours on dark", focus: "all", charset: " .:-=+*#", color: "source", bg: "dark", glow: 0.8, bold: 1, density: 1, cols: 115, minLevel: 0, blackPoint: 60, saturation: 1.4, brighten: 1.5 },
+    ember: { label: "ember", note: "the photo's own colours on dark", focus: "auto", charset: " .:-=+*#", color: "source", bg: "dark", glow: 0.8, bold: 1, density: 1, cols: 115, minLevel: 0, blackPoint: 60, saturation: 1.4, brighten: 1.5 },
     ink: { label: "ink", note: "grey glyphs on paper", focus: "auto", charset: "classic", color: "#3a3a3a", bg: "#fbfaf7", cols: 120, grain: 0 },
     stitch: { label: "stitch", note: "coloured x's, like embroidery", focus: "auto", charset: "stitch", color: "source", bg: "photo", bgBlur: 1.5, bgFade: 0.45, fadeColor: "#ffffff", grain: 0.03, bold: 1, cols: 80 },
     neon: { label: "neon", note: "photo colours on black", focus: "all", charset: "classic", color: "source", bg: "#07070a", glow: 0.9, cols: 110, saturation: 1.5, brighten: 1.6 },
+    bloom: { label: "bloom", note: "coral glyphs on deep wine, with traced edges", focus: "auto", charset: "bloom", color: "#ef6b60", bg: "#2a0407", grain: 0, glow: 0.25, bold: 0, density: 1, cols: 110, edge: 0.55, lineHeight: 1.1 },
+    sketch: { label: "sketch", note: "a pencil-like drawing in punctuation", focus: "auto", charset: "sketch", color: "#3d3d3d", bg: "#ffffff", grain: 0, cols: 130, edge: 0.45, lineHeight: 1.0 },
+    digits: { label: "digits", note: "the subject made of numbers", focus: "auto", charset: "digits", color: "#1a1a1a", bg: "#ffffff", grain: 0, cols: 80, edge: 0.4, lineHeight: 1.0, minLevel: 1 },
+    pixel: { label: "pixel", note: "a dot-matrix print", focus: "auto", charset: "pixel", color: "#111111", bg: "#ffffff", grain: 0, cols: 90, edge: 0.3, lineHeight: 0.62 },
     outline: { label: "outline", note: "a line drawing in - | / \\", mode: "outline", focus: "auto", charset: "classic", color: "#2b2b2b", bg: "#fbf8ec", cols: 110, grain: 0 },
     classic: { label: "classic", note: "white terminal text on black", focus: "all", charset: "classic", color: "#f2f2f2", bg: "#0b0b0b", cols: 110, grain: 0 },
   };
@@ -102,6 +110,105 @@
     return o;
   }
 
+  // Subject finder: background = cells joined to the frame edge whose colour is close
+  // to the edge colour. Anything it can't reach (the subject, its insides) stays.
+  function findSubject(R, G, B, rows, cols, bc, sensitivity) {
+    const N = rows * cols, dist = new Float32Array(N);
+    let mx = 1e-3;
+    for (let k = 0; k < N; k++) {
+      const dr = R[k] - bc[0], dg = G[k] - bc[1], db = B[k] - bc[2];
+      dist[k] = Math.sqrt(0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db + 0.5 * ((dr - dg) ** 2 + (dg - db) ** 2) / 2);
+      if (dist[k] > mx) mx = dist[k];
+    }
+    for (let k = 0; k < N; k++) dist[k] /= mx;
+    let t = otsu(dist) * (1.15 - 0.6 * (sensitivity == null ? 0.5 : sensitivity));
+    t = Math.max(0.04, Math.min(0.6, t));
+    // outlines act as walls, so a white petal on a white background isn't flooded
+    const Lr = new Float32Array(N);
+    for (let k = 0; k < N; k++) Lr[k] = lum(R[k], G[k], B[k]);
+    const ed = new Float32Array(N), eds = [];
+    for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) {
+      const p = (dr, dc) => Lr[(r + dr) * cols + c + dc];
+      const gx = p(-1, 1) + 2 * p(0, 1) + p(1, 1) - p(-1, -1) - 2 * p(0, -1) - p(1, -1);
+      const gy = p(1, -1) + 2 * p(1, 0) + p(1, 1) - p(-1, -1) - 2 * p(-1, 0) - p(-1, 1);
+      const k = r * cols + c; ed[k] = Math.hypot(gx, gy); eds.push(ed[k]);
+    }
+    eds.sort((a, b) => a - b);
+    const e95 = Math.max(1e-3, eds[Math.floor(eds.length * 0.95)] || 1e-3);
+    let wall = Math.max(0.05, 0.22 * (1.2 - (sensitivity == null ? 0.5 : sensitivity)));
+    // walls only help on a calm, plain background; on a busy one (foliage) they'd stop the fill everywhere
+    let busy = 0, ne = 0;
+    for (let c = 1; c < cols - 1; c++) for (const r of [1, rows - 2]) { ne++; if (ed[r * cols + c] / e95 >= wall) busy++; }
+    for (let r = 1; r < rows - 1; r++) for (const c of [1, cols - 2]) { ne++; if (ed[r * cols + c] / e95 >= wall) busy++; }
+    if (busy > ne * 0.12) wall = Infinity;
+    // flood fill the background from every edge cell
+    const bg = new Uint8Array(N), stack = [];
+    const push = (k) => { if (!bg[k] && dist[k] <= t && ed[k] / e95 < wall) { bg[k] = 1; stack.push(k); } };
+    for (let c = 0; c < cols; c++) { push(c); push((rows - 1) * cols + c); }
+    for (let r = 0; r < rows; r++) { push(r * cols); push(r * cols + cols - 1); }
+    while (stack.length) {
+      const k = stack.pop(), r = (k / cols) | 0, c = k % cols;
+      if (c > 0) push(k - 1); if (c < cols - 1) push(k + 1);
+      if (r > 0) push(k - cols); if (r < rows - 1) push(k + cols);
+    }
+    let mask = new Uint8Array(N);
+    for (let k = 0; k < N; k++) mask[k] = bg[k] ? 0 : 1;
+    // connected parts: keep the main subject and sizeable pieces, drop specks and edge clutter
+    const lab = new Int32Array(N).fill(-1), comps = [];
+    for (let k0 = 0; k0 < N; k0++) {
+      if (!mask[k0] || lab[k0] >= 0) continue;
+      const id = comps.length, st = [k0]; lab[k0] = id;
+      let size = 0, edge = 0, sx = 0, sy = 0;
+      while (st.length) {
+        const k = st.pop(), r = (k / cols) | 0, c = k % cols; size++; sx += c; sy += r;
+        if (r === 0 || c === 0 || r === rows - 1 || c === cols - 1) edge++;
+        const nb = [c > 0 ? k - 1 : -1, c < cols - 1 ? k + 1 : -1, r > 0 ? k - cols : -1, r < rows - 1 ? k + cols : -1];
+        for (const q of nb) if (q >= 0 && mask[q] && lab[q] < 0) { lab[q] = id; st.push(q); }
+      }
+      const cx = sx / size / cols - 0.5, cy = sy / size / rows - 0.5;
+      comps.push({ size, edge, score: size * (1.2 - Math.hypot(cx, cy)) });
+    }
+    if (!comps.length) return mask;
+    const main = comps.reduce((a, b) => (b.score > a.score ? b : a));
+    const keep = comps.map((cp) => cp === main || (cp.size >= Math.max(6, main.size * 0.04) && cp.edge < cp.size * 0.25));
+    for (let k = 0; k < N; k++) if (mask[k] && !keep[lab[k]]) mask[k] = 0;
+    // grow by one cell so soft edges aren't clipped
+    const grown = mask.slice();
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const k = r * cols + c; if (mask[k]) continue;
+      if ((c > 0 && mask[k - 1]) || (c < cols - 1 && mask[k + 1]) || (r > 0 && mask[k - cols]) || (r < rows - 1 && mask[k + cols])) grown[k] = dist[k] > t * 0.6 ? 1 : 0;
+    }
+    return grown;
+  }
+
+  // Detect the subject on a fixed fine grid (so faint outlines don't break up at low detail),
+  // then map it onto the glyph grid.
+  function detectAtFixedRes(img, W, H, rows, cols, sensitivity) {
+    const dw = 160, dh = Math.max(24, Math.round((dw * H) / W));
+    const cv = document.createElement("canvas"); cv.width = dw; cv.height = dh;
+    const cx = cv.getContext("2d", { willReadFrequently: true });
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
+    cx.drawImage(img, 0, 0, dw, dh);
+    const d = cx.getImageData(0, 0, dw, dh).data, n = dw * dh;
+    const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+    for (let k = 0; k < n; k++) { R[k] = d[k * 4]; G[k] = d[k * 4 + 1]; B[k] = d[k * 4 + 2]; }
+    const edge = [];
+    for (let c = 0; c < dw; c++) edge.push(c, (dh - 1) * dw + c);
+    for (let r = 1; r < dh - 1; r++) edge.push(r * dw, r * dw + dw - 1);
+    const med = (arr) => { const a = arr.slice().sort((x, y) => x - y); return a[a.length >> 1]; };
+    const bc = [med(edge.map((k) => R[k])), med(edge.map((k) => G[k])), med(edge.map((k) => B[k]))];
+    const fine = findSubject(R, G, B, dh, dw, bc, sensitivity);
+    const mask = new Uint8Array(rows * cols);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const y0 = Math.floor((r * dh) / rows), y1 = Math.max(y0 + 1, Math.floor(((r + 1) * dh) / rows));
+      const x0 = Math.floor((c * dw) / cols), x1 = Math.max(x0 + 1, Math.floor(((c + 1) * dw) / cols));
+      let on = 0, tot = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { on += fine[y * dw + x]; tot++; }
+      mask[r * cols + c] = on / tot >= 0.35 ? 1 : 0;
+    }
+    return mask;
+  }
+
   // ---------- image -> grid ----------
   function makeGrid(img, opts) {
     const o = resolve(opts);
@@ -130,9 +237,30 @@
       L[k] = lum(R[k], G[k], B[k]);
     }
 
-    // tone: autolevel (1st..99th percentile), points, contrast, gamma
-    const sorted = Array.from(L).sort((a, b) => a - b);
-    const lo = sorted[Math.floor(N * 0.01)], hi = sorted[Math.floor(N * 0.99)];
+    // ---- background model: the median colour around the frame edge ----
+    const edgeIdx = [];
+    for (let c = 0; c < cols; c++) edgeIdx.push(c, (rows - 1) * cols + c);
+    for (let r = 1; r < rows - 1; r++) edgeIdx.push(r * cols, r * cols + cols - 1);
+    const med = (arr) => { const a = arr.slice().sort((x, y) => x - y); return a[a.length >> 1]; };
+    const bc = [med(edgeIdx.map((k) => R[k])), med(edgeIdx.map((k) => G[k])), med(edgeIdx.map((k) => B[k]))];
+    const bgLum = lum(bc[0], bc[1], bc[2]);
+
+    // ---- focus mask: which cells belong to the subject ----
+    const hasAlpha = A.some((a) => a < 0.98);
+    let mask = new Uint8Array(N).fill(1);
+    let focusNote = "";
+    if (hasAlpha) {
+      for (let k = 0; k < N; k++) mask[k] = A[k] > 0.5 ? 1 : 0;
+    } else if (o.focus === "auto") {
+      mask = detectAtFixedRes(img, W, H, rows, cols, o.sensitivity);
+      let on = 0; for (let k = 0; k < N; k++) on += mask[k];
+      if (on < 0.03 * N || on > 0.94 * N) { mask.fill(1); focusNote = "no clear subject found, so the whole frame is used"; }
+    }
+
+    // tone: stretch across the subject only (1st..99th percentile), then points, contrast, gamma
+    const inSub = []; for (let k = 0; k < N; k++) if (mask[k]) inSub.push(L[k]);
+    const sorted = (inSub.length > 20 ? inSub : Array.from(L)).sort((a, b) => a - b);
+    const lo = sorted[Math.floor(sorted.length * 0.01)], hi = sorted[Math.floor(sorted.length * 0.99)];
     const span = Math.max(1e-3, hi - lo);
     const bp = o.blackPoint / 255, wp = Math.max(bp + 0.01, o.whitePoint / 255);
     for (let k = 0; k < N; k++) {
@@ -143,44 +271,42 @@
       L[k] = clamp01(v);
     }
 
-    // focus mask
-    const hasAlpha = A.some((a) => a < 0.98);
-    let mask = new Uint8Array(N).fill(1);
-    if (hasAlpha) {
-      for (let k = 0; k < N; k++) mask[k] = A[k] > 0.5 ? 1 : 0;
-    } else if (o.focus === "auto") {
-      const br = [], bg_ = [], bb_ = [];
-      for (let c = 0; c < cols; c++) for (const r of [0, rows - 1]) { const k = r * cols + c; br.push(R[k]); bg_.push(G[k]); bb_.push(B[k]); }
-      for (let r = 0; r < rows; r++) for (const c of [0, cols - 1]) { const k = r * cols + c; br.push(R[k]); bg_.push(G[k]); bb_.push(B[k]); }
-      const med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
-      const bc = [med(br), med(bg_), med(bb_)];
-      const dist = new Float32Array(N);
-      let maxd = 1e-3;
-      for (let k = 0; k < N; k++) { dist[k] = Math.hypot(R[k] - bc[0], G[k] - bc[1], B[k] - bc[2]); if (dist[k] > maxd) maxd = dist[k]; }
-      for (let k = 0; k < N; k++) dist[k] /= maxd;
-      const t = otsu(dist);
-      let on = 0;
-      for (let k = 0; k < N; k++) { mask[k] = dist[k] > t ? 1 : 0; on += mask[k]; }
-      // tidy: drop isolated cells, fill pinholes
-      const m2 = mask.slice();
-      for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) {
-        const k = r * cols + c;
-        const nb = mask[k - 1] + mask[k + 1] + mask[k - cols] + mask[k + cols];
-        if (mask[k] && nb === 0) m2[k] = 0;
-        if (!mask[k] && nb >= 3) m2[k] = 1;
-      }
-      mask = m2;
-      if (on < 0.06 * N) mask.fill(1);
-    }
-
-    // which tones get dense glyphs
+    const subjectFound = !mask.every((v) => v);
+    // ---- which tones get the dense glyphs ----
+    // ink darker than what's behind it draws the dark parts; lighter ink draws the bright parts
     let denseOnBright;
     if (o.invert === true || o.invert === "true") denseOnBright = false;
     else if (o.invert === false || o.invert === "false") denseOnBright = true;
     else {
-      const ref = o.bg === "none" ? o.styleBg : o.bg;
-      if (ref === "photo" || ref === "dark" || ref === "none") denseOnBright = true;
-      else { const c = parseColor(ref); denseOnBright = c ? lum(c[0], c[1], c[2]) < 0.5 : true; }
+      let refLum = bgLum;
+      if (o.bg === "dark") refLum = bgLum * 0.3;
+      else if (o.bg === "photo" && typeof o.bgImageLum === "number") refLum = o.bgImageLum;
+      else if (o.bg !== "photo" && o.bg !== "none") { const c = parseColor(o.bg); if (c) refLum = lum(c[0], c[1], c[2]); }
+      if (o.bg === "photo" && o.bgFade > 0) { const f = parseColor(o.fadeColor) || [0, 0, 0]; refLum = refLum * (1 - o.bgFade) + lum(f[0], f[1], f[2]) * o.bgFade; }
+      let inkLum;
+      if (o.color === "source") inkLum = refLum < 0.5 ? 1 : 0;
+      else { const c = parseColor(o.color) || [255, 242, 214]; inkLum = lum(c[0], c[1], c[2]); }
+      denseOnBright = Math.abs(inkLum - refLum) < 0.04 ? refLum < 0.5 : inkLum > refLum;
+    }
+
+    // ---- edges: the subject's outline and strong inner lines get heavier glyphs ----
+    const edgeW = new Float32Array(N);
+    if (o.edge > 0 || o.mode === "outline") {
+      let mx = 1e-3;
+      for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) {
+        const p = (dr, dc) => L[(r + dr) * cols + c + dc];
+        const gx = p(-1, 1) + 2 * p(0, 1) + p(1, 1) - p(-1, -1) - 2 * p(0, -1) - p(1, -1);
+        const gy = p(1, -1) + 2 * p(1, 0) + p(1, 1) - p(-1, -1) - 2 * p(-1, 0) - p(-1, 1);
+        const k = r * cols + c; edgeW[k] = Math.hypot(gx, gy); if (edgeW[k] > mx) mx = edgeW[k];
+      }
+      for (let k = 0; k < N; k++) edgeW[k] = Math.min(1, (edgeW[k] / mx) * 1.6);
+      if (o.focus === "auto" && !mask.every((v) => v)) {
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const k = r * cols + c; if (!mask[k]) continue;
+          const rim = (c > 0 && !mask[k - 1]) || (c < cols - 1 && !mask[k + 1]) || (r > 0 && !mask[k - cols]) || (r < rows - 1 && !mask[k + cols]);
+          if (rim) edgeW[k] = 1;
+        }
+      }
     }
 
     const chars = Array.from(CHARSETS[o.charset] || o.charset || CHARSETS.ghost);
@@ -189,7 +315,7 @@
     const rnd = mulberry32(o.seed);
     const grid = [];
 
-    // outline mode: sobel on the tone grid
+    // outline mode: direction of the tone gradient
     let mag = null, ang = null;
     if (o.mode === "outline") {
       mag = new Float32Array(N); ang = new Float32Array(N); let mx = 1e-3;
@@ -216,24 +342,21 @@
           } else {
             const t = denseOnBright ? L[k] : 1 - L[k];
             let idx = Math.min(n - 1, Math.floor(t * n));
-            if (idx < o.minLevel) idx = Math.min(n - 1, o.minLevel);
+            if (o.edge > 0) idx = Math.max(idx, Math.min(n - 1, Math.round(edgeW[k] * o.edge * (n - 1))));
+            // inside a found subject every cell gets at least the lightest glyph, so the whole shape reads
+            const floor = Math.max(o.minLevel, subjectFound ? 1 : 0);
+            if (idx < floor) idx = Math.min(n - 1, floor);
             ch = chars[idx];
           }
-          if (ch !== " " && o.density < 1 && rnd() > o.density) ch = " ";
+          if (ch !== " " && o.density < 1 && edgeW[k] * o.edge < 0.5 && rnd() > o.density) ch = " ";
         }
         row.push(ch);
       }
       grid.push(row);
     }
-    // border median colour, for bg "dark"
-    const bmed = (() => {
-      const px = [];
-      for (let c = 0; c < cols; c++) { px.push(0 * cols + c, (rows - 1) * cols + c); }
-      const rs = px.map((k) => R[k]).sort((a, b) => a - b), gs = px.map((k) => G[k]).sort((a, b) => a - b), bs = px.map((k) => B[k]).sort((a, b) => a - b);
-      return [rs[rs.length >> 1], gs[gs.length >> 1], bs[bs.length >> 1]];
-    })();
+    const bmed = bc;
     let glyphs = 0; for (const row of grid) for (const ch of row) if (ch !== " ") glyphs++;
-    return { grid, rows, cols, R, G, B, opts: o, img, bmed, glyphs, cr };
+    return { grid, rows, cols, R, G, B, opts: o, img, bmed, glyphs, cr, mask, focusNote, denseOnBright };
   }
 
   // ---------- colours ----------

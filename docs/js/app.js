@@ -7,6 +7,7 @@
   const SAMPLES = {
     gallop: { src: "assets/gallop.jpg", style: "pony", name: "galloping-horse" },
     rearing: { src: "assets/rearing.jpg", style: "ink", name: "rearing-horse" },
+    flower: { src: "assets/flower.jpg", style: "bloom", name: "lily" },
     butterfly: { src: "assets/butterfly.jpg", style: "ghost", name: "butterfly", behind: "forest", edits: { cols: 110, density: 0.95, glow: 0.7 } },
   };
   const BEHIND = { hills: "assets/hills.jpg", forest: "assets/forest.jpg", western: "assets/western.jpg" };
@@ -75,14 +76,7 @@
   ];
   async function buildHero() {
     try {
-      const [src, hills] = await Promise.all([loadImage(SAMPLES.gallop.src, 1000), loadImage(BEHIND.hills, 1400)]);
-      // float the horse in open space, like a little constellation
-      const horse = document.createElement("canvas"); horse.width = horse.height = 1000;
-      const hx = horse.getContext("2d", { willReadFrequently: true });
-      hx.drawImage(src, 0, 0, 1, 1, 0, 0, 1, 1);
-      const [cr, cg, cb] = hx.getImageData(0, 0, 1, 1).data;
-      hx.fillStyle = `rgb(${cr},${cg},${cb})`; hx.fillRect(0, 0, 1000, 1000);
-      hx.drawImage(src, 110, 150, 780, 780 * (src.height / src.width));
+      const [horse, hills] = await Promise.all([loadImage("assets/gallop_hero.jpg", 1000), loadImage(BEHIND.hills, 1400)]);
       const common = { style: "pony", cols: 72, stars: 0, density: 1, seed: 3, bold: 0, lineHeight: 1.12 };
       const gp = A.makeGrid(horse, Object.assign({}, common, { color: "#3b3a2e", bg: "#fbf8ec" }));
       A.render(gp, $("#heroPaper"), 1000);
@@ -110,8 +104,15 @@
   }
 
   /* ---------------- studio ---------------- */
-  const S = { src: null, name: "ascii", style: "petal", edits: {}, behind: null, behindKey: "", g: null };
-  const opts = () => Object.assign({ style: S.style }, S.edits);
+  const S = { src: null, name: "ascii", style: "petal", edits: {}, behind: null, behindKey: "", behindLum: null, g: null };
+  const opts = () => Object.assign({ style: S.style }, S.edits, S.behindLum != null ? { bgImageLum: S.behindLum } : {});
+  function imageLum(im) {
+    const c = document.createElement("canvas"); c.width = c.height = 16;
+    const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data; let s = 0;
+    for (let i = 0; i < d.length; i += 4) s += (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+    return s / 256;
+  }
   const out = $("#out");
 
   function setProgress(step) {
@@ -145,22 +146,23 @@
 
   // background
   $$("#bgChips [data-bg]").forEach((b) => b.addEventListener("click", () => setEdit("bg", b.dataset.bg)));
+  $$("#focusChips [data-focus]").forEach((b) => b.addEventListener("click", () => setEdit("focus", b.dataset.focus)));
   $("#bgColor").addEventListener("input", (e) => setEdit("bg", e.target.value));
   $("#bgColor").addEventListener("click", (e) => { e.stopPropagation(); setEdit("bg", e.target.value); });
   $$("[data-behind]").forEach((b) => b.addEventListener("click", async () => {
     const k = b.dataset.behind;
-    S.behindKey = k; S.behind = k ? await loadImage(BEHIND[k], 1600) : null;
+    S.behindKey = k; S.behind = k ? await loadImage(BEHIND[k], 1600) : null; S.behindLum = S.behind ? imageLum(S.behind) : null;
     if (k) S.edits.bg = "photo";
     syncControls(); schedule(); setProgress(4);
   }));
   $("#behindFile").addEventListener("change", async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    S.behind = await loadImage(URL.createObjectURL(f), 1600); S.behindKey = "own"; S.edits.bg = "photo";
+    S.behind = await loadImage(URL.createObjectURL(f), 1600); S.behindKey = "own"; S.behindLum = imageLum(S.behind); S.edits.bg = "photo";
     syncControls(); schedule(); setProgress(4);
   });
 
   // sliders and selects
-  const RANGES = { cols: 0, density: 2, contrast: 2, blackPoint: 0, glow: 2, bold: 0, stars: 0 };
+  const RANGES = { cols: 0, density: 2, contrast: 2, blackPoint: 0, glow: 2, bold: 0, stars: 0, edge: 2 };
   Object.keys(RANGES).forEach((k) => $("#" + k).addEventListener("input", (e) => setEdit(k, +e.target.value)));
   const csSel = $("#charset");
   Object.entries(A.CHARSETS).forEach(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = `${k}  ${v.trim()}`; csSel.appendChild(o); });
@@ -169,7 +171,7 @@
   $("#charsetText").addEventListener("input", (e) => { const v = e.target.value; if (v.trim()) setEdit("charset", " " + v.replace(/^ +/, ""), true); });
   $("#invert").addEventListener("change", (e) => setEdit("invert", e.target.checked ? flipValue() : "auto"));
   $("#reshuffle").addEventListener("click", () => setEdit("seed", Math.floor(Math.random() * 1e6)));
-  $("#reset").addEventListener("click", () => { S.edits = {}; S.behind = null; S.behindKey = ""; syncControls(); schedule(); });
+  $("#reset").addEventListener("click", () => { S.edits = {}; S.behind = null; S.behindKey = ""; S.behindLum = null; syncControls(); schedule(); });
 
   function flipValue() {
     // flip relative to what the style does on its own
@@ -201,6 +203,7 @@
     Object.entries(RANGES).forEach(([k, dp]) => { $("#" + k).value = o[k]; $("#" + k + "Out").textContent = (+o[k]).toFixed(dp); });
     if (A.CHARSETS[o.charset]) { csSel.value = o.charset; $("#charsetText").value = ""; } else if (!keepText) { csSel.value = "__custom"; $("#charsetText").value = o.charset.trim(); } else { csSel.value = "__custom"; }
     $("#invert").checked = o.invert !== "auto";
+    $$("#focusChips [data-focus]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.focus === (o.focus === "all" ? "all" : "auto"))));
   }
 
   let pending = false;
@@ -213,7 +216,7 @@
       const wrap = $("#canvasWrap");
       const w = Math.min(1600, Math.round((wrap.clientWidth || 800) * (window.devicePixelRatio || 1)));
       A.render(S.g, out, w, { bgImage: S.behind });
-      $("#stats").textContent = `${S.g.cols}×${S.g.rows} characters · ${S.g.glyphs.toLocaleString()} glyphs · ${Math.round(performance.now() - t0)} ms`;
+      $("#stats").textContent = `${S.g.cols}×${S.g.rows} characters · ${S.g.glyphs.toLocaleString()} glyphs · ${Math.round(performance.now() - t0)} ms` + (S.g.focusNote ? ` · ${S.g.focusNote}` : "");
       if (S.g.glyphs < 0.02 * S.g.cols * S.g.rows) $("#stats").textContent += " · almost empty: try flip tones or another style";
     });
   }
@@ -224,8 +227,8 @@
     } catch (e) { toast(e.message); return; }
     S.name = (name || "ascii").replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "-").slice(0, 40) || "ascii";
     if (style) S.style = style;
-    S.edits = Object.assign({}, (sample && sample.edits) || {}); S.behind = null; S.behindKey = "";
-    if (sample && sample.behind) { S.behindKey = sample.behind; S.behind = await loadImage(BEHIND[sample.behind], 1600); S.edits.bg = "photo"; }
+    S.edits = Object.assign({}, (sample && sample.edits) || {}); S.behind = null; S.behindKey = ""; S.behindLum = null;
+    if (sample && sample.behind) { S.behindKey = sample.behind; S.behind = await loadImage(BEHIND[sample.behind], 1600); S.behindLum = imageLum(S.behind); S.edits.bg = "photo"; }
     $("#drop").hidden = true; $("#samples").hidden = true;
     $("#canvasWrap").hidden = false; $("#stageBar").hidden = false;
     ["g2", "g3", "g4"].forEach((id) => ($("#" + id).disabled = false));

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ascii it: pick a colour</title>
+<style>
+  :root { --ui: #f6f3ee; --ink: #1d1b19; --muted: #7a746c; --line: #e2ddd5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--ink); background: var(--ui); }
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; padding: 20px; min-height: 100vh; }
+  @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } }
+  .stage { display: flex; align-items: center; justify-content: center; border-radius: 12px; overflow: hidden;
+           background-color: #ddd; background-image: conic-gradient(#ccc 25%, #eee 0 50%, #ccc 0 75%, #eee 0);
+           background-size: 24px 24px; }
+  .stage svg { width: 100%; height: auto; max-height: calc(100vh - 40px); display: block; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; align-self: start; position: sticky; top: 20px; }
+  h1 { font-size: 15px; margin: 0 0 14px; letter-spacing: .02em; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+  .wheel { display: flex; gap: 12px; align-items: center; }
+  input[type=color] { width: 64px; height: 64px; border: none; padding: 0; background: none; cursor: pointer; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color]::-webkit-color-swatch { border: 1px solid var(--line); border-radius: 50%; }
+  input[type=text] { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .sw { aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(0,0,0,.12); cursor: pointer; padding: 0; }
+  .sw:hover, .sw:focus-visible { transform: scale(1.12); outline: none; box-shadow: 0 0 0 2px var(--ink); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.opt { font: inherit; padding: 7px 10px; border: 1px solid var(--line); background: #fff; border-radius: 8px; cursor: pointer; }
+  button.opt[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .dl { display: grid; gap: 8px; margin-top: 18px; }
+  .dl button { font: inherit; padding: 10px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; }
+  .dl button.secondary { background: #fff; color: var(--ink); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+  .copied { color: #2d7a46; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage" id="stage">__SVG__</div>
+  <aside class="panel">
+    <h1>ascii it · colour</h1>
+
+    <h2>Colour wheel</h2>
+    <div class="wheel">
+      <input type="color" id="wheel" value="__START_COLOR__" aria-label="Pick any colour">
+      <div style="flex:1">
+        <input type="text" id="hex" value="__START_COLOR__" aria-label="Colour as hex, name, rgb() or hsl()" spellcheck="false">
+        <div class="note" style="margin-top:6px">hex, a name like <b>crimson</b>, or rgb()/hsl()</div>
+      </div>
+    </div>
+
+    <h2>Quick colours</h2>
+    <div class="swatches" id="swatches"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="opt" id="orig" type="button" aria-pressed="false" hidden>original colours</button>
+    </div>
+
+    <h2>Background</h2>
+    <div class="row" id="bgopts">
+      <button class="opt" data-bg="keep" type="button" aria-pressed="true">as rendered</button>
+      <button class="opt" data-bg="none" type="button" aria-pressed="false">transparent</button>
+      <button class="opt" data-bg="color" type="button" aria-pressed="false">colour</button>
+      <input type="color" id="bgcolor" value="#111111" aria-label="Background colour" style="width:36px;height:36px">
+    </div>
+
+    <div class="dl">
+      <button type="button" id="dlpng">Download PNG</button>
+      <button type="button" id="dlsvg" class="secondary">Download SVG</button>
+      <button type="button" id="copy" class="secondary">Copy colour for Claude</button>
+    </div>
+    <div class="note" id="status">Pick a colour; the art updates live. "Copy colour" gives you a line to paste back to Claude for a full-quality render.</div>
+  </aside>
+</div>
+<script>
+(() => {
+  const PALETTE = __PALETTE_JSON__;
+  const FILE = "__FILE_NAME__";
+  const svg = document.querySelector("#stage svg");
+  const glyphs = svg.querySelector("#glyphs");
+  const photo = svg.querySelector("#bgphoto");
+  const rect = svg.querySelector("#bgrect");
+  const texts = [...glyphs.querySelectorAll("text")];
+  const origFills = texts.map(t => t.getAttribute("fill"));
+  const multiColour = new Set(origFills).size > 1;
+  const wheel = document.getElementById("wheel"), hex = document.getElementById("hex");
+  const origBtn = document.getElementById("orig"), status = document.getElementById("status");
+  let current = wheel.value, usingOriginal = false;
+
+  // every CSS colour name works, so normalise anything typed via the browser
+  const probe = document.createElement("canvas").getContext("2d");
+  function toHex(v) {
+    v = (v || "").trim(); if (!v) return null;
+    if (PALETTE[v.toLowerCase()]) return PALETTE[v.toLowerCase()];
+    probe.fillStyle = "#010203"; probe.fillStyle = v;
+    const out = probe.fillStyle;
+    if (out === "#010203" && v.toLowerCase() !== "#010203") return null;
+    return out.startsWith("#") ? out : null;
+  }
+  function apply(c) {
+    current = c; usingOriginal = false; origBtn.setAttribute("aria-pressed", "false");
+    texts.forEach(t => t.setAttribute("fill", c));
+    wheel.value = c; if (document.activeElement !== hex) hex.value = c;
+  }
+
+  // swatches
+  const box = document.getElementById("swatches");
+  Object.entries(PALETTE).forEach(([name, c]) => {
+    const b = document.createElement("button");
+    b.className = "sw"; b.type = "button"; b.style.background = c; b.title = name; b.setAttribute("aria-label", name);
+    b.onclick = () => { apply(c); hex.value = name; };
+    box.appendChild(b);
+  });
+  if (multiColour) {
+    origBtn.hidden = false; origBtn.setAttribute("aria-pressed", "true"); usingOriginal = true;
+    origBtn.onclick = () => { texts.forEach((t, i) => t.setAttribute("fill", origFills[i]));
+      usingOriginal = true; origBtn.setAttribute("aria-pressed", "true"); };
+  } else { apply(wheel.value); }
+
+  wheel.addEventListener("input", e => apply(e.target.value));
+  hex.addEventListener("input", e => { const c = toHex(e.target.value); if (c) apply(c); });
+
+  // background
+  const bgBtns = [...document.querySelectorAll("#bgopts [data-bg]")];
+  const bgcolor = document.getElementById("bgcolor");
+  let bgMode = "keep", colourRect = null;
+  function setBg(mode) {
+    bgMode = mode; bgBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.bg === mode)));
+    if (photo) photo.style.display = mode === "keep" ? "" : "none";
+    if (rect) rect.style.display = mode === "keep" ? "" : "none";
+    if (!colourRect) {
+      colourRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      colourRect.setAttribute("width", "100%"); colourRect.setAttribute("height", "100%");
+      svg.insertBefore(colourRect, glyphs);
+    }
+    colourRect.style.display = mode === "color" ? "" : "none";
+    colourRect.setAttribute("fill", bgcolor.value);
+  }
+  bgBtns.forEach(b => b.onclick = () => setBg(b.dataset.bg));
+  bgcolor.addEventListener("input", () => setBg("color"));
+  setBg("keep");
+
+  // downloads
+  function svgText() {
+    const clone = svg.cloneNode(true);
+    clone.querySelectorAll('[style*="display: none"]').forEach(n => n.remove());
+    clone.removeAttribute("style");
+    return new XMLSerializer().serializeToString(clone);
+  }
+  function save(blob, name) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  const tag = () => usingOriginal ? "original" : current.replace("#", "");
+  document.getElementById("dlsvg").onclick = () =>
+    save(new Blob([svgText()], { type: "image/svg+xml" }), `${FILE}_${tag()}.svg`);
+  document.getElementById("dlpng").onclick = () => {
+    const vb = svg.viewBox.baseVal, img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = vb.width; c.height = vb.height;
+      c.getContext("2d").drawImage(img, 0, 0, vb.width, vb.height);
+      c.toBlob(b => save(b, `${FILE}_${tag()}.png`), "image/png");
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText());
+  };
+  document.getElementById("copy").onclick = async () => {
+    const bgNote = bgMode === "none" ? ", transparent background" : bgMode === "color" ? `, background ${bgcolor.value}` : "";
+    const line = usingOriginal ? `ascii it again in the original colours${bgNote}` : `ascii it again with glyph colour ${current}${bgNote}`;
+    try { await navigator.clipboard.writeText(line); status.innerHTML = `<span class="copied">Copied:</span> ${line}`; }
+    catch { status.textContent = line; }
+  };
+})();
+</script>
+</body>
+</html>
